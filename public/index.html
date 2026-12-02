@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Creator Apps • Admin Server</title>
+  <style>
+    body { background: #121316; color: #dfe1e5; font-family: monospace; margin: 0; padding: 20px; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #393b40; padding-bottom: 12px; margin-bottom: 16px; }
+    h2 { margin: 0; color: #3574f0; font-size: 18px; }
+    .badge { background: #1f3a28; color: #59a869; padding: 4px 10px; border-radius: 4px; font-size: 12px; }
+    input, select, button { background: #2b2d30; color: #fff; border: 1px solid #393b40; padding: 6px 10px; border-radius: 4px; font-family: monospace; }
+    table { width: 100%; border-collapse: collapse; background: #1e1f22; }
+    th, td { border: 1px solid #393b40; padding: 10px; text-align: left; font-size: 13px; }
+    th { background: #2b2d30; color: #9da0a8; }
+    .btn-run { background: #59a869; color: #fff; font-weight: bold; cursor: pointer; border: none; }
+    .btn-stop { background: #d9534f; color: #fff; font-weight: bold; cursor: pointer; border: none; }
+    .btn-gen { background: #3574f0; color: #fff; cursor: pointer; border: none; }
+    .dot-on { color: #59a869; font-weight: bold; }
+    .dot-off { color: #868a91; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h2>SMART CREATOR APPS — ADMIN LICENSE SERVER</h2>
+      <small style="color:#9da0a8;">Created by Nico Sarmiento • Render Auto-Wake Active</small>
+    </div>
+    <div>
+      <input type="password" id="adminPass" placeholder="Admin Secret" value="NICO_MASTER_2026" />
+      <button class="btn-gen" onclick="loadUsers()">Refresh</button>
+      <span class="badge" id="wakeStatus">SERVER AWAKE</span>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>ACTIVE USER (DEVICE &amp; HWID)</th>
+        <th>KEY PASSWORD</th>
+        <th>DAYS</th>
+        <th>ACTION</th>
+      </tr>
+    </thead>
+    <tbody id="userTableBody"></tbody>
+  </table>
+
+  <script>
+    // Auto-Wake Keep-Alive Ping every 25 seconds while panel is open
+    setInterval(() => {
+      fetch('/api/ping').then(() => {
+        document.getElementById('wakeStatus').innerText = 'SERVER AWAKE • ' + new Date().toLocaleTimeString();
+      });
+    }, 25000);
+
+    async function loadUsers() {
+      const secret = document.getElementById('adminPass').value;
+      const res = await fetch('/api/admin/users', { headers: { 'x-admin-secret': secret } });
+      if (!res.ok) return alert('Invalid Admin Secret!');
+      const data = await res.json();
+      const tbody = document.getElementById('userTableBody');
+      tbody.innerHTML = '';
+
+      data.users.forEach(u => {
+        const statusDot = u.online ? '<span class="dot-on">● ONLINE</span>' : '<span class="dot-off">○ OFFLINE</span>';
+        const keyCell = u.key
+          ? `<strong>${u.key}</strong>`
+          : `<input type="number" id="days_${u.hwid}" value="30" style="width:55px;" />d 
+             <button class="btn-gen" onclick="assignKey('${u.hwid}')">Create Key</button>`;
+        const daysCell = u.key ? `${u.remainingDays} Day(s)` : 'Waiting Key';
+        const runBtn = u.key
+          ? `<button class="${u.running ? 'btn-run' : 'btn-stop'}" onclick="toggleRun('${u.hwid}')">[ ${u.running ? 'RUN' : 'STOP'} ]</button>`
+          : `<span style="color:#e5a93b;">LOCKED (NO KEY)</span>`;
+
+        tbody.innerHTML += `
+          <tr>
+            <td>${statusDot} <b>${u.deviceName}</b><br><small style="color:#868a91;">HWID: ${u.hwid}</small></td>
+            <td>${keyCell}</td>
+            <td>${daysCell}</td>
+            <td>${runBtn}</td>
+          </tr>
+        `;
+      });
+    }
+
+    async function assignKey(hwid) {
+      const secret = document.getElementById('adminPass').value;
+      const days = document.getElementById('days_' + hwid).value;
+      await fetch('/api/admin/assign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+        body: JSON.stringify({ hwid, days })
+      });
+      loadUsers();
+    }
+
+    async function toggleRun(hwid) {
+      const secret = document.getElementById('adminPass').value;
+      await fetch('/api/admin/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+        body: JSON.stringify({ hwid })
+      });
+      loadUsers();
+    }
+
+    loadUsers();
+    setInterval(loadUsers, 10000);
+  </script>
+</body>
+</html>
